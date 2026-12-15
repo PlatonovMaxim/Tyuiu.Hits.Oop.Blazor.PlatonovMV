@@ -6,7 +6,7 @@
 
 <PageTitle>Товарный учёт и оплата</PageTitle>
 
-<h1>Товарный учёт и система оплаты</h1>
+<h1>Товарный учёт, инвентаризация и продажи</h1>
 
 <div class="container">
     @if (tasks == null)
@@ -15,39 +15,136 @@
     }
     else
     {
-        @* Сводка по складу через LINQ *@
-        <div class="alert alert-info d-flex justify-content-between align-items-center">
+        <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center">
             <span><strong>Позиций на складе:</strong> @tasks.Count()</span>
-            <span><strong>Общая стоимость:</strong> @tasks.Sum(x => x.TotalSum) RUB</span>
-            <span><strong>Оплачено заказов:</strong> @tasks.Count(x => x.IsPaid) из @tasks.Count()</span>
+            <span><strong>Всего единиц товара:</strong> @tasks.Sum(x => x.Quantity) шт.</span>
+            <span><strong>Общая стоимость запасов:</strong> @tasks.Sum(x => x.TotalSum) RUB</span>
+            <span><strong>Оплачено продаж:</strong> @tasks.Count(x => x.IsPaid) из @tasks.Count()</span>
         </div>
 
-        <div class="mb-3">
-            <button class="btn btn-primary" @onclick="AddTask">+ Добавить товар / заказ</button>
+        <div class="mb-3 d-flex flex-wrap gap-2">
+            <button class="btn btn-primary" @onclick="AddTask">+ Добавить товар / операцию</button>
+            <button class="btn btn-warning" @onclick="ToggleInventory">
+                @(showInventory ? "Скрыть инвентаризацию" : "📋 Провести инвентаризацию")
+            </button>
+            <button class="btn btn-dark" @onclick="ToggleReport">
+                @(showReport ? "Скрыть отчёт" : "📊 Отчёт по продажам")
+            </button>
         </div>
+
+        @if (showInventory)
+        {
+            <div class="card border-warning mb-4">
+                <div class="card-header bg-warning text-dark">
+                    <strong>Инвентаризация склада (ввод фактических остатков и анализ расхождений)</strong>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm table-bordered align-middle">
+                        <thead>
+                            <tr>
+                                <th>Товар</th>
+                                <th>По учёту (шт.)</th>
+                                <th>По факту (ввод)</th>
+                                <th>Расхождение (шт.)</th>
+                                <th>Сумма расхождения</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in inventoryRows)
+                            {
+                                <tr>
+                                    <td>@row.ProductTitle</td>
+                                    <td>@row.ExpectedQty</td>
+                                    <td style="width: 140px;">
+                                        <input type="number" class="form-control form-control-sm" @bind="row.ActualQty" min="0" />
+                                    </td>
+                                    <td class="@(row.Difference == 0 ? "text-success" : "text-danger fw-bold")">
+                                        @(row.Difference > 0 ? $"+{row.Difference}" : row.Difference.ToString())
+                                    </td>
+                                    <td class="@(row.DifferenceSum == 0 ? "text-success" : "text-danger fw-bold")">
+                                        @row.DifferenceSum RUB
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span>
+                            <strong>Итог анализа:</strong>
+                            расхождений по позициям — @inventoryRows.Count(r => r.Difference != 0),
+                            на сумму <b>@inventoryRows.Sum(r => r.DifferenceSum) RUB</b>
+                        </span>
+                        <button class="btn btn-success btn-sm" @onclick="ApplyInventory">Применить фактические остатки</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (showReport)
+        {
+            var paidItems = tasks.Where(t => t.IsPaid).ToList();
+            var unpaidItems = tasks.Where(t => !t.IsPaid).ToList();
+
+            <div class="card border-dark mb-4">
+                <div class="card-header bg-dark text-white d-flex justify-content-between">
+                    <strong>Сводный отчёт по продажам и движению товаров</strong>
+                    <span>Сформирован: @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</span>
+                </div>
+                <div class="card-body">
+                    <p class="mb-1">✅ <strong>Выручка по оплаченным продажам:</strong> @paidItems.Sum(x => x.TotalSum) RUB (@paidItems.Count шт.)</p>
+                    <p class="mb-2">⏳ <strong>Ожидает оплаты (резерв):</strong> @unpaidItems.Sum(x => x.TotalSum) RUB (@unpaidItems.Count шт.)</p>
+
+                    <h6>Разбивка продаж по способам оплаты:</h6>
+                    <ul class="mb-0">
+                        @foreach (var group in paidItems.GroupBy(x => x.PaymentType))
+                        {
+                            <li><b>@group.Key:</b> @group.Count() операций на сумму <b>@group.Sum(x => x.TotalSum) RUB</b></li>
+                        }
+                        @if (!paidItems.Any())
+                        {
+                            <li class="text-muted">Оплаченных операций пока нет.</li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        }
 
         <div class="row">
             @foreach (var item in tasks)
             {
                 <div class="col-md-6 mb-3">
                     <div class="card @(item.IsPaid ? "border-success" : "border-secondary")">
-                        <div class="card-header d-flex justify-content-between">
+                        <div class="card-header d-flex justify-content-between align-items-center">
                             <strong>@item.Title</strong>
-                            @if (item.IsPaid)
-                            {
-                                <span class="badge bg-success">Оплачен</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-warning text-dark">Ожидает оплаты</span>
-                            }
+                            <div class="d-flex gap-1">
+                                @if (item.Quantity == 0)
+                                {
+                                    <span class="badge bg-danger">Нет на складе</span>
+                                }
+                                else if (item.Quantity <= 2)
+                                {
+                                    <span class="badge bg-info text-dark">Малый остаток (@item.Quantity шт.)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-primary">В наличии (@item.Quantity шт.)</span>
+                                }
+
+                                @if (item.IsPaid)
+                                {
+                                    <span class="badge bg-success">Оплачен</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning text-dark">Ожидает оплаты</span>
+                                }
+                            </div>
                         </div>
                         <div class="card-body">
                             <p class="text-muted mb-1">@item.Description</p>
                             <p class="mb-1">Цена: <b>@item.Price RUB</b> × @item.Quantity шт. = <b>@item.TotalSum RUB</b></p>
                             <p class="mb-2">Способ оплаты: <span class="badge bg-secondary">@item.PaymentType</span></p>
 
-                            @* Результат работы PaymentEngine *@
                             @if (!string.IsNullOrEmpty(item.PaymentLog))
                             {
                                 <div class="alert @(item.IsPaid ? "alert-success" : "alert-danger") p-2 small mb-2">
@@ -55,7 +152,7 @@
                                 </div>
                             }
 
-                            <small class="text-muted">Добавлено: @item.CreatedDate?.ToString("dd.MM.yyyy HH:mm")</small>
+                            <small class="text-muted">Дата операции: @item.CreatedDate?.ToString("dd.MM.yyyy HH:mm")</small>
                         </div>
                         <div class="card-footer d-flex gap-2">
                             @if (!item.IsPaid)
@@ -74,23 +171,57 @@
 
 @code {
     IEnumerable<Taskitem>? tasks;
+    bool showInventory = false;
+    bool showReport = false;
+    List<InventoryCheckRow> inventoryRows = new();
 
     protected override async Task OnInitializedAsync()
     {
         tasks = await data.GetAllAsyns();
     }
 
-    void AddTask()
+    void AddTask() => navigate.NavigateTo("tasks/add");
+
+    void ToggleInventory()
     {
-        navigate.NavigateTo("tasks/add");
+        showInventory = !showInventory;
+        if (showInventory && tasks != null)
+        {
+            inventoryRows = tasks.Select(t => new InventoryCheckRow
+            {
+                ProductId = t.Id,
+                ProductTitle = t.Title ?? "Товар",
+                ExpectedQty = t.Quantity,
+                ActualQty = t.Quantity,
+                Price = t.Price
+            }).ToList();
+        }
     }
+
+    async Task ApplyInventory()
+    {
+        if (tasks == null) return;
+        foreach (var row in inventoryRows.Where(r => r.Difference != 0))
+        {
+            if (row.ActualQty < 0) row.ActualQty = 0;
+            var item = tasks.FirstOrDefault(t => t.Id == row.ProductId);
+            if (item != null)
+            {
+                item.Quantity = row.ActualQty;
+                await data.SaveAsync(item);
+            }
+        }
+        tasks = await data.GetAllAsyns();
+        showInventory = false;
+    }
+
+    void ToggleReport() => showReport = !showReport;
 
     async Task PayOrder(int id)
     {
         await data.PayOrderAsync(id);
         tasks = await data.GetAllAsyns();
     }
-
     async Task DeleteTask(int id)
     {
         await data.DeleteAsync(id);

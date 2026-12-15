@@ -10,7 +10,7 @@
         <DataAnnotationsValidator />
         <ValidationSummary />
 
-        <h2>@(Id == 0 ? "Новый товар / заказ" : "Редактирование товара")</h2>
+        <h2>@(Id == 0 ? "Новый товар / операция" : "Редактирование товара")</h2>
         <InputNumber @bind-Value="Taskitem.Id" hidden />
 
         <div class="form-group row m-2">
@@ -30,6 +30,18 @@
         </div>
 
         <div class="form-group row m-2">
+            <label class="col-form-label col-3">Ответственный сотрудник</label>
+            <div class="col-9">
+                <InputSelect @bind-Value="SelectedEmployee" class="form-select">
+                    @foreach (var emp in EmployeeRegistry.GetEmployees())
+                    {
+                        <option value="@emp.GetInfo()">@emp.GetInfo()</option>
+                    }
+                </InputSelect>
+            </div>
+        </div>
+
+        <div class="form-group row m-2">
             <label class="col-form-label col-3">Цена за шт. (RUB)</label>
             <div class="col-9">
                 <InputNumber @bind-Value="Taskitem.Price" class="form-control" />
@@ -38,16 +50,15 @@
         </div>
 
         <div class="form-group row m-2">
-            <label class="col-form-label col-3">Количество (шт.)</label>
+            <label class="col-form-label col-3">Остаток / Количество (шт.)</label>
             <div class="col-9">
                 <InputNumber @bind-Value="Taskitem.Quantity" class="form-control" />
                 <ValidationMessage For="() => Taskitem.Quantity" />
             </div>
         </div>
 
-        @* Выбор способа оплаты из реестра PaymentRegistry *@
         <div class="form-group row m-2">
-            <label class="col-form-label col-3">Способ оплаты</label>
+            <label class="col-form-label col-3">Способ оплаты операции</label>
             <div class="col-9">
                 <InputSelect @bind-Value="Taskitem.PaymentType" class="form-select">
                     @foreach (var method in PaymentRegistry.GetMethods())
@@ -70,6 +81,7 @@
     public int Id { get; set; }
 
     Taskitem? Taskitem;
+    string SelectedEmployee = EmployeeRegistry.GetEmployees().First().GetInfo();
 
     protected override async Task OnInitializedAsync()
     {
@@ -85,6 +97,16 @@
 
     async Task ValidSubmit()
     {
+        if (Taskitem != null && !string.IsNullOrEmpty(SelectedEmployee))
+        {
+            string baseDesc = Taskitem.Description ?? "";
+            int idx = baseDesc.IndexOf(" | Ответственный:");
+            if (idx >= 0)
+                baseDesc = baseDesc.Substring(0, idx);
+
+            Taskitem.Description = $"{baseDesc} | Ответственный: {SelectedEmployee}";
+        }
+
         await data.SaveAsync(Taskitem!);
         navigate.NavigateTo("/");
     }

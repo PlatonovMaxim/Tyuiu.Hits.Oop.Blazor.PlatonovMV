@@ -4,13 +4,11 @@ using System.Linq;
 
 namespace TodoServerApp.Data
 {
-    // Интерфейс для отправки чека (как в Спринте 4-5)
     public interface IReceiptable
     {
         string SendReceipt(string email);
     }
 
-    // Базовый класс способа оплаты (вариант 16)
     public class PaymentMethod
     {
         public int PaymentMethodId { get; set; }
@@ -20,7 +18,6 @@ namespace TodoServerApp.Data
         public string Currency { get; set; } = "RUB";
         public bool IsActive { get; set; } = true;
 
-        // Событие уведомления об операции
         public event Action<string>? PaymentNotification;
 
         public PaymentMethod(int id, string name, decimal minAmount, decimal commission)
@@ -31,13 +28,10 @@ namespace TodoServerApp.Data
             Commission = commission;
         }
 
-        // Расчет комиссии в рублях
         public decimal CalculateCommission(decimal amount) => amount * Commission / 100m;
 
-        // Виртуальная проверка минимальной суммы (переопределяется в банке)
         public virtual bool CheckMinimumAmount(decimal amount) => amount >= MinAmount;
 
-        // Основной метод проведения оплаты: возвращает (успех, текст для пользователя)
         public virtual (bool Success, string Message) ProcessPayment(decimal amount)
         {
             if (!IsActive)
@@ -58,7 +52,6 @@ namespace TodoServerApp.Data
         }
     }
 
-    // Наследник 1: Онлайн-оплата (СБП и шлюзы)
     public class OnlinePayment : PaymentMethod, IReceiptable
     {
         public string PaymentUrl { get; set; }
@@ -70,7 +63,6 @@ namespace TodoServerApp.Data
             PaymentUrl = url;
         }
 
-        // Переопределение оплаты с проверкой URL (требование варианта 16)
         public override (bool Success, string Message) ProcessPayment(decimal amount)
         {
             if (!IsSslSecured)
@@ -82,13 +74,11 @@ namespace TodoServerApp.Data
             return (true, $"{res.Message} Шлюз: {PaymentUrl}");
         }
 
-        // Явная реализация интерфейса отправки чека
         string IReceiptable.SendReceipt(string email) => $"Электронный чек отправлен на {email}.";
 
         public override string GetPaymentDetails() => $"{base.GetPaymentDetails()} | URL: {PaymentUrl}";
     }
 
-    // Наследник 2: Банковский перевод
     public class BankTransfer : PaymentMethod
     {
         public string BankData { get; set; }
@@ -99,7 +89,6 @@ namespace TodoServerApp.Data
             BankData = bankData;
         }
 
-        // Переопределение проверки минимума с учетом вычета комиссии (требование варианта 16)
         public override bool CheckMinimumAmount(decimal amount)
         {
             return (amount - CalculateCommission(amount)) >= MinAmount;
@@ -107,6 +96,9 @@ namespace TodoServerApp.Data
 
         public override (bool Success, string Message) ProcessPayment(decimal amount)
         {
+            if (!IsActive)
+                return (false, $"Способ «{MethodName}» сейчас отключен.");
+
             var res = base.ProcessPayment(amount);
             if (!res.Success)
                 return (false, $"Не проходит минимум банка (с учетом комиссии {Commission}% должно остаться от {MinAmount} RUB).");
@@ -115,7 +107,6 @@ namespace TodoServerApp.Data
         }
     }
 
-    // Наследник 3: Наличные
     public class CashPayment : PaymentMethod
     {
         public string CashPickupPoint { get; set; }
@@ -126,14 +117,12 @@ namespace TodoServerApp.Data
             CashPickupPoint = point;
         }
 
-        // Переопределение деталей с точкой выдачи (требование варианта 16)
         public override string GetPaymentDetails()
         {
             return $"{base.GetPaymentDetails()} | Точка: {CashPickupPoint}";
         }
     }
 
-    // Наследник 4: Банковская карта (наследуется от OnlinePayment)
     public class CardPayment : OnlinePayment
     {
         public string CardNumber { get; set; }
@@ -155,7 +144,6 @@ namespace TodoServerApp.Data
         }
     }
 
-    // Фабрика способов оплаты (хранит список всех доступных вариантов)
     public static class PaymentRegistry
     {
         public static List<PaymentMethod> GetMethods() => new()
@@ -165,5 +153,43 @@ namespace TodoServerApp.Data
             new BankTransfer(3, "Банковский перевод", 500, 1.5m, "ПАО Сбербанк, Р/С 407..."),
             new CashPayment(4, "Наличные на кассе", 50, 0m, "Касса №1 (ул. Мира, 10)")
         };
+    }
+
+    public class StoreEmployee
+    {
+        public int EmployeeId { get; set; }
+        public string FullName { get; set; }
+        public string Position { get; set; }
+
+        public StoreEmployee(int id, string fullName, string position)
+        {
+            EmployeeId = id;
+            FullName = fullName;
+            Position = position;
+        }
+
+        public string GetInfo() => $"{FullName} ({Position})";
+    }
+
+    public static class EmployeeRegistry
+    {
+        public static List<StoreEmployee> GetEmployees() => new()
+        {
+            new StoreEmployee(1, "Смирнов А.В.", "Старший кладовщик"),
+            new StoreEmployee(2, "Козлова Е.С.", "Менеджер по продажам"),
+            new StoreEmployee(3, "Иванов И.И.", "Товаровед")
+        };
+    }
+
+    public class InventoryCheckRow
+    {
+        public int ProductId { get; set; }
+        public string ProductTitle { get; set; } = "";
+        public int ExpectedQty { get; set; }
+        public int ActualQty { get; set; }
+        public decimal Price { get; set; }
+
+        public int Difference => ActualQty - ExpectedQty;
+        public decimal DifferenceSum => Difference * Price;
     }
 }
