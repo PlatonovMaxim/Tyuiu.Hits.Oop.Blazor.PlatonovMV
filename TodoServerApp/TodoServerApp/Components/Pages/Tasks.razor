@@ -1,0 +1,99 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject IDateService data
+@inject NavigationManager navigate
+@attribute [Authorize]
+
+<PageTitle>Товарный учёт и оплата</PageTitle>
+
+<h1>Товарный учёт и система оплаты</h1>
+
+<div class="container">
+    @if (tasks == null)
+    {
+        <p>Загрузка данных со склада...</p>
+    }
+    else
+    {
+        @* Сводка по складу через LINQ *@
+        <div class="alert alert-info d-flex justify-content-between align-items-center">
+            <span><strong>Позиций на складе:</strong> @tasks.Count()</span>
+            <span><strong>Общая стоимость:</strong> @tasks.Sum(x => x.TotalSum) RUB</span>
+            <span><strong>Оплачено заказов:</strong> @tasks.Count(x => x.IsPaid) из @tasks.Count()</span>
+        </div>
+
+        <div class="mb-3">
+            <button class="btn btn-primary" @onclick="AddTask">+ Добавить товар / заказ</button>
+        </div>
+
+        <div class="row">
+            @foreach (var item in tasks)
+            {
+                <div class="col-md-6 mb-3">
+                    <div class="card @(item.IsPaid ? "border-success" : "border-secondary")">
+                        <div class="card-header d-flex justify-content-between">
+                            <strong>@item.Title</strong>
+                            @if (item.IsPaid)
+                            {
+                                <span class="badge bg-success">Оплачен</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning text-dark">Ожидает оплаты</span>
+                            }
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted mb-1">@item.Description</p>
+                            <p class="mb-1">Цена: <b>@item.Price RUB</b> × @item.Quantity шт. = <b>@item.TotalSum RUB</b></p>
+                            <p class="mb-2">Способ оплаты: <span class="badge bg-secondary">@item.PaymentType</span></p>
+
+                            @* Результат работы PaymentEngine *@
+                            @if (!string.IsNullOrEmpty(item.PaymentLog))
+                            {
+                                <div class="alert @(item.IsPaid ? "alert-success" : "alert-danger") p-2 small mb-2">
+                                    @item.PaymentLog
+                                </div>
+                            }
+
+                            <small class="text-muted">Добавлено: @item.CreatedDate?.ToString("dd.MM.yyyy HH:mm")</small>
+                        </div>
+                        <div class="card-footer d-flex gap-2">
+                            @if (!item.IsPaid)
+                            {
+                                <button class="btn btn-success btn-sm" @onclick="async () => await PayOrder(item.Id)">Оплатить</button>
+                            }
+                            <a class="btn btn-outline-primary btn-sm" href="tasks/@item.Id">Изменить</a>
+                            <button class="btn btn-outline-danger btn-sm" @onclick="async () => await DeleteTask(item.Id)">Удалить</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    IEnumerable<Taskitem>? tasks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tasks = await data.GetAllAsyns();
+    }
+
+    void AddTask()
+    {
+        navigate.NavigateTo("tasks/add");
+    }
+
+    async Task PayOrder(int id)
+    {
+        await data.PayOrderAsync(id);
+        tasks = await data.GetAllAsyns();
+    }
+
+    async Task DeleteTask(int id)
+    {
+        await data.DeleteAsync(id);
+        tasks = await data.GetAllAsyns();
+    }
+}

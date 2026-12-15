@@ -1,0 +1,91 @@
+﻿@page "/tasks/add"
+@page "/tasks/{id:int}"
+@rendermode InteractiveServer
+@inject IDateService data
+@inject NavigationManager navigate
+
+@if (Taskitem != null)
+{
+    <EditForm Model="Taskitem" FormName="TaskForm" OnValidSubmit="ValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <h2>@(Id == 0 ? "Новый товар / заказ" : "Редактирование товара")</h2>
+        <InputNumber @bind-Value="Taskitem.Id" hidden />
+
+        <div class="form-group row m-2">
+            <label class="col-form-label col-3">Название товара</label>
+            <div class="col-9">
+                <InputText @bind-Value="Taskitem.Title" class="form-control" placeholder="Например: Монитор Samsung" />
+                <ValidationMessage For="() => Taskitem.Title" />
+            </div>
+        </div>
+
+        <div class="form-group row m-2">
+            <label class="col-form-label col-3">Артикул и склад</label>
+            <div class="col-9">
+                <InputTextArea @bind-Value="Taskitem.Description" class="form-control" placeholder="Артикул, категория или номер склада" />
+                <ValidationMessage For="() => Taskitem.Description" />
+            </div>
+        </div>
+
+        <div class="form-group row m-2">
+            <label class="col-form-label col-3">Цена за шт. (RUB)</label>
+            <div class="col-9">
+                <InputNumber @bind-Value="Taskitem.Price" class="form-control" />
+                <ValidationMessage For="() => Taskitem.Price" />
+            </div>
+        </div>
+
+        <div class="form-group row m-2">
+            <label class="col-form-label col-3">Количество (шт.)</label>
+            <div class="col-9">
+                <InputNumber @bind-Value="Taskitem.Quantity" class="form-control" />
+                <ValidationMessage For="() => Taskitem.Quantity" />
+            </div>
+        </div>
+
+        @* Выбор способа оплаты из реестра PaymentRegistry *@
+        <div class="form-group row m-2">
+            <label class="col-form-label col-3">Способ оплаты</label>
+            <div class="col-9">
+                <InputSelect @bind-Value="Taskitem.PaymentType" class="form-select">
+                    @foreach (var method in PaymentRegistry.GetMethods())
+                    {
+                        <option value="@method.MethodName">@method.GetPaymentDetails()</option>
+                    }
+                </InputSelect>
+            </div>
+        </div>
+
+        <div class="btn-group m-2">
+            <button class="btn btn-primary me-2" type="submit">Сохранить</button>
+            <a class="btn btn-secondary" href="/">Отмена</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    Taskitem? Taskitem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id != 0)
+        {
+            Taskitem = await data.GetTaskAsync(Id);
+        }
+        else
+        {
+            Taskitem = new Taskitem();
+        }
+    }
+
+    async Task ValidSubmit()
+    {
+        await data.SaveAsync(Taskitem!);
+        navigate.NavigateTo("/");
+    }
+}
